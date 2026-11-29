@@ -62,6 +62,10 @@ internal class QuoteWidgetFactory(private val context: Context) : RemoteViewsFac
 
     override fun getLoadingView(): RemoteViews = loadingView()
 
+    override fun onDestroy() {
+        rows = emptyList()
+    }
+
     override fun getViewTypeCount(): Int = 1
 
     override fun getItemId(position: Int): Long = position.toLong()
