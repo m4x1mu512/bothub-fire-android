@@ -9,7 +9,6 @@
 -dontwarn okhttp3.**
 -dontwarn okio.**
 -dontwarn org.conscrypt.**
--keepnamesource okhttp3.internal.publicsuffix.PublicSuffixDatabase
 
 # Firebase
 -keep class com.google.firebase.** { *; }
