@@ -150,6 +150,7 @@ dependencies {
     implementation(libs.play.services.auth)
     implementation(libs.androidx.credentials)
     implementation(libs.androidx.credentials.play.services)
+    implementation(libs.googleid)
 
     // Firebase: пуш, авторизация, синхронизация между устройствами
     implementation(platform(libs.firebase.bom))
