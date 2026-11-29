@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Корневая разметка виджета «BotHub FiRe».
+
+    Структура: заголовок с кнопкой обновления → шапка колонок → список котировок.
+    Пустое состояние занимает то же место, что и список, и показывается вместо него,
+    когда список наблюдения пуст.
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="#F4F5F7"
+    android:padding="8dp">
+
+    <!-- Заголовок и кнопка обновления -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+
+        <TextView
+            android:id="@+id/widget_title"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:singleLine="true"
+            android:ellipsize="end"
+            android:text="BotHub FiRe"
+            android:textSize="15sp"
+            android:textStyle="bold"
+            android:textColor="#1A1A1A" />
+
+        <ImageButton
+            android:id="@+id/widget_refresh"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:background="@android:color/transparent"
+            android:contentDescription="Обновить котировки"
+            android:scaleType="centerInside"
+            android:src="@android:drawable/ic_menu_rotate"
+            android:tint="#1A1A1A" />
+    </LinearLayout>
+
+    <!-- Шапка колонок: веса колонок совпадают с весами в строке списка -->
+    <LinearLayout
+        android:id="@+id/widget_header"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingTop="6dp"
+        android:paddingBottom="4dp">
+
+        <TextView
+            android:id="@+id/widget_col_name"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1.4"
+            android:singleLine="true"
+            android:ellipsize="end"
+            android:text="Инструмент"
+            android:textSize="11sp"
+            android:textColor="#616161" />
+
+        <TextView
+            android:id="@+id/widget_col_price"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="end"
+            android:singleLine="true"
+            android:text="Цена"
+            android:textSize="11sp"
+            android:textColor="#616161" />
+
+        <TextView
+            android:id="@+id/widget_col_change"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="0.7"
+            android:gravity="end"
+            android:singleLine="true"
+            android:text="Δ%"
+            android:textSize="11sp"
+            android:textColor="#616161" />
+    </LinearLayout>
+
+    <!-- Список котировок: строки отдаёт QuoteWidgetService -->
+    <ListView
+        android:id="@+id/widget_list"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:divider="#1F000000"
+        android:dividerHeight="1dp"
+        android:fadeScrollbars="false"
+        android:listSelector="@android:color/transparent" />
+
+    <!-- Пустое состояние: список наблюдения пуст -->
+    <TextView
+        android:id="@+id/widget_empty"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:gravity="center"
+        android:visibility="visible"
+        android:text="Добавьте инструменты в список наблюдения"
+        android:textSize="13sp"
+        android:textColor="#616161" />
+</LinearLayout>
