@@ -96,26 +96,32 @@ class MainActivity : AppCompatActivity() {
         val host = supportFragmentManager.findFragmentByTag(TAG_FEED) as? WebFragment
         return when (item.itemId) {
             R.id.action_refresh -> {
-                host?.refresh() ?: true
+                host?.refresh()
+                true
             }
             R.id.action_theme -> {
                 toggleTheme()
                 true
             }
             R.id.action_watchlist -> {
-                host?.addCurrentToWatchlist() ?: true
+                host?.addCurrentToWatchlist()
+                true
             }
             R.id.action_alert -> {
-                host?.createAlertForCurrent() ?: true
+                host?.createAlertForCurrent()
+                true
             }
             R.id.action_export -> {
-                host?.exportCurrent() ?: true
+                host?.exportCurrent()
+                true
             }
             R.id.action_share -> {
-                host?.shareCurrent() ?: true
+                host?.shareCurrent()
+                true
             }
             R.id.action_open_in_browser -> {
-                host?.openInBrowser() ?: true
+                host?.openInBrowser()
+                true
             }
             else -> super.onOptionsItemSelected(item)
         }
@@ -131,7 +137,12 @@ class MainActivity : AppCompatActivity() {
         }
         settings.themeMode = next
         applyTheme(next)
-        (supportFragmentManager.findFragmentByTag(TAG_FEED) as? WebFragment)?.applyThemeToPage(next)
+        applyThemeToPage(next)
+    }
+
+    /** Применяет тему к странице сайта, открытой во вкладке «Лента». */
+    fun applyThemeToPage(mode: String) {
+        (supportFragmentManager.findFragmentByTag(TAG_FEED) as? WebFragment)?.applyThemeToPage(mode)
     }
 
     private fun applyTheme(mode: String) {
