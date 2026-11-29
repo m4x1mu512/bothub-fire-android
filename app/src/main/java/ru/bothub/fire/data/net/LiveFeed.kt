@@ -168,7 +168,7 @@ class LiveFeed(
     private fun scheduleReconnect() {
         if (retryJob?.isActive == true) return
         retryJob = scope.launch {
-            val base = min(60_000L, 1000L * (1L shl min(tries.getAndIncrement(), 6)))
+            val base = minOf(60_000L, 1000L * (1L shl tries.getAndIncrement().coerceAtMost(6)))
             delay(base + (0..500L).random())
             if (_keys.value.isNotEmpty()) connect()
         }
