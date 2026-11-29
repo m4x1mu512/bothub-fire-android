@@ -372,6 +372,11 @@ class WebFragment : Fragment(R.layout.fragment_web), FireBridge.Host {
         toast(message)
     }
 
+    /** Открывает главную страницу сайта. */
+    private fun loadHome() {
+        binding.web.loadUrl(homeUrl())
+    }
+
     private fun homeUrl(): String = "${BuildConfig.SITE_URL.trimEnd('/')}/ru"
 
     private fun isSiteUrl(url: String): Boolean {
