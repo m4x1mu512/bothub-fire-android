@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Описание виджета «BotHub FiRe» для выборки на главном экране.
+
+    updatePeriodMillis — системный минимум обновления (30 минут);
+    такой же период стоит у периодической задачи WidgetRefreshWorker.
+-->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="250dp"
+    android:minHeight="120dp"
+    android:resizeMode="horizontal|vertical"
+    android:updatePeriodMillis="1800000"
+    android:widgetCategory="home_screen"
+    android:previewImage="@mipmap/ic_launcher"
+    android:initialLayout="@layout/widget_quote"
+    android:description="@string/widget_quote_description" />
