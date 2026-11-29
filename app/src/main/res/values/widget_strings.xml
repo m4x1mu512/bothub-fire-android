@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Строки виджета «BotHub FiRe». -->
+<resources>
+    <!-- Описание виджета в списке виджетов лаунчера. -->
+    <string name="widget_quote_description">Список наблюдения с живыми котировками</string>
+</resources>
