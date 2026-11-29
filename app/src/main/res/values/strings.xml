@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">BotHub FiRe</string>
+
+    <!-- Вкладки -->
+    <string name="tab_feed">Лента</string>
+    <string name="tab_charts">Графики</string>
+    <string name="tab_alerts">Оповещения</string>
+    <string name="tab_settings">Настройки</string>
+
+    <!-- Лента -->
+    <string name="web_loading">Загрузка…</string>
+    <string name="offline_banner">Нет сети — показана сохранённая копия страницы</string>
+    <string name="offline_banner_short">Офлайн</string>
+    <string name="menu_refresh">Обновить</string>
+    <string name="menu_theme">Сменить тему</string>
+    <string name="menu_watchlist">В список наблюдения</string>
+    <string name="menu_alert">Оповещение о цене</string>
+    <string name="menu_export">Экспорт данных</string>
+    <string name="menu_share">Поделиться</string>
+    <string name="menu_open_site">Открыть в браузере</string>
+
+    <!-- Графики -->
+    <string name="charts_title">Графики котировок</string>
+    <string name="charts_search_hint">Тикер или название: BTC, Сбербанк, золото</string>
+    <string name="charts_empty">Найдите инструмент, чтобы построить график</string>
+    <string name="charts_load_error">Не удалось загрузить котировки</string>
+    <string name="charts_export_csv">Экспорт CSV</string>
+    <string name="charts_export_pdf">Экспорт PDF</string>
+    <string name="charts_add_watchlist">В список наблюдения</string>
+    <string name="charts_add_alert">Оповещение</string>
+    <string name="charts_live">В реальном времени</string>
+    <string name="charts_offline">Нет связи с биржей</string>
+
+    <!-- Оповещения -->
+    <string name="alerts_title">Ценовые оповещения</string>
+    <string name="alerts_empty">Оповещений пока нет. Задайте уровень цены — приложение сообщит о достижении.</string>
+    <string name="alerts_add">Добавить оповещение</string>
+    <string name="alerts_news_title">Важные изменения на рынке</string>
+    <string name="alerts_news_empty">Важных новостей пока нет</string>
+    <string name="alerts_delete">Удалить</string>
+    <string name="alerts_enabled">Включено</string>
+    <string name="alerts_disabled">Выключено</string>
+
+    <!-- Диалог оповещения -->
+    <string name="alert_dialog_title">Новое оповещение</string>
+    <string name="alert_condition">Условие</string>
+    <string name="alert_above">Цена выше уровня</string>
+    <string name="alert_below">Цена ниже уровня</string>
+    <string name="alert_change_up">Изменение выше +%</string>
+    <string name="alert_change_down">Изменение ниже −%</string>
+    <string name="alert_level">Уровень</string>
+    <string name="alert_note">Заметка (необязательно)</string>
+    <string name="alert_repeat">Повторять</string>
+    <string name="alert_save">Сохранить</string>
+    <string name="alert_cancel">Отмена</string>
+    <string name="alert_current_price">Текущая цена: %1$s</string>
+
+    <!-- Настройки -->
+    <string name="settings_account">Аккаунт</string>
+    <string name="settings_sign_in">Войти через Google</string>
+    <string name="settings_sign_out">Выйти</string>
+    <string name="settings_syncing">Синхронизация данных между устройствами</string>
+    <string name="settings_sync_now">Синхронизировать сейчас</string>
+    <string name="settings_sync_last">Последняя синхронизация: %1$s</string>
+    <string name="settings_sync_never">Синхронизация ещё не выполнялась</string>
+    <string name="settings_sync_unavailable">Синхронизация недоступна: не задан Firebase-конфиг</string>
+    <string name="settings_appearance">Оформление</string>
+    <string name="settings_theme">Тёмная тема</string>
+    <string name="settings_theme_system">Как в системе</string>
+    <string name="settings_language">Язык сайта</string>
+    <string name="settings_notifications">Уведомления</string>
+    <string name="settings_background_monitor">Фоновый мониторинг котировок</string>
+    <string name="settings_news_alerts">Уведомления о важных изменениях</string>
+    <string name="settings_news_importance">Порог важности новости</string>
+    <string name="settings_price_jump">Порог резкого движения цены, %%</string>
+    <string name="settings_offline">Офлайн-режим</string>
+    <string name="settings_offline_desc">Сохранять открытые страницы для чтения без сети</string>
+    <string name="settings_cache_size">Занято кэшем: %1$s</string>
+    <string name="settings_clear_cache">Очистить кэш</string>
+    <string name="settings_export">Экспорт данных</string>
+    <string name="settings_export_desc">CSV и PDF для глубокой аналитики</string>
+    <string name="settings_about">О приложении</string>
+    <string name="settings_version">Версия %1$s</string>
+    <string name="settings_source">Источник данных: BotHub FiRe (fire.bothub.ru)</string>
+
+    <!-- Общие -->
+    <string name="ok">Ок</string>
+    <string name="cancel">Отмена</string>
+    <string name="save">Сохранить</string>
+    <string name="share">Поделиться</string>
+    <string name="exported_to">Файл сохранён: %1$s</string>
+    <string name="export_failed">Не удалось сохранить файл</string>
+    <string name="added_to_watchlist">Добавлено в список наблюдения</string>
+    <string name="already_in_watchlist">Уже в списке наблюдения</string>
+    <string name="ticker_not_found">Инструмент не найден на странице</string>
+    <string name="signed_in_as">Вы вошли как %1$s</string>
+    <string name="sign_in_failed">Не удалось войти: %1$s</string>
+    <string name="sync_done">Синхронизация завершена</string>
+    <string name="importance">Важность %1$d из 5</string>
+</resources>
