@@ -49,16 +49,19 @@ class NewsRepository(
     }
 
     /** Новость уже показывали — повторно не оповещаем. */
-    fun isSeen(id: Long): Boolean = prefs.getLongSet(KEY_SEEN, emptySet())?.contains(id) == true
+    fun isSeen(id: Long): Boolean = seenIds().contains(id.toString())
 
     fun markSeen(ids: List<Long>) {
         if (ids.isEmpty()) return
-        val current = prefs.getLongSet(KEY_SEEN, emptySet())?.toMutableSet() ?: mutableSetOf()
-        current.addAll(ids)
+        val current = seenIds().toMutableSet()
+        current.addAll(ids.map { it.toString() })
         // храним не больше 500 id, иначе pref-файл разрастается
         val trimmed = current.toList().takeLast(500).toSet()
-        prefs.edit { putLongSet(KEY_SEEN, trimmed) }
+        prefs.edit { putStringSet(KEY_SEEN, trimmed) }
     }
+
+    private fun seenIds(): Set<String> =
+        prefs.getStringSet(KEY_SEEN, emptySet()).orEmpty()
 
     fun clearSeen() = prefs.edit { remove(KEY_SEEN) }
 
