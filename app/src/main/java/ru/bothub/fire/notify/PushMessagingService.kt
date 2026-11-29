@@ -57,8 +57,8 @@ class PushMessagingService : Service() {
         if (url.isNotBlank()) {
             runCatching {
                 val intent = android.content.Intent(
-                    android.net.Uri.parse(url),
-                    android.content.Intent.ACTION_VIEW
+                    android.content.Intent.ACTION_VIEW,
+                    android.net.Uri.parse(url)
                 ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
                 startActivity(intent)
             }
