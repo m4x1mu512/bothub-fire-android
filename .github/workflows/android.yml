@@ -15,17 +15,30 @@ concurrency:
 
 permissions:
   contents: write
-
-env:
-  GRADLE_OPTS: -Dorg.gradle.jvmargs=-Xmx3g
+  actions: read
 
 jobs:
   build:
     name: Сборка APK
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     outputs:
       debug_apk: ${{ steps.build.outputs.debug_apk }}
       release_apk: ${{ steps.build.outputs.release_apk }}
+    # Секреты читаем на уровне job: контекст secrets недоступен в if шага,
+    # зато в if шага доступен контекст env.
+    env:
+      KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+      KEYSTORE_FILE: ${{ secrets.KEYSTORE_FILE }}
+      KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+      KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+      FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
+      FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
+      FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+      FIREBASE_SENDER_ID: ${{ secrets.FIREBASE_SENDER_ID }}
+      FIREBASE_DATABASE_URL: ${{ secrets.FIREBASE_DATABASE_URL }}
+      GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
 
     steps:
       - name: Исходники
@@ -65,31 +78,19 @@ jobs:
 
       - name: Восстановление ключа подписи
         if: ${{ env.KEYSTORE_BASE64 != '' }}
-        env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
+          set -euo pipefail
           mkdir -p keystore
           echo "$KEYSTORE_BASE64" | base64 --decode > keystore/release.jks
-          echo "Ключ восстановлен"
+          echo "Ключ подписи восстановлен"
 
       - name: Сборка debug и release
         id: build
-        env:
-          KEYSTORE_FILE: ${{ secrets.KEYSTORE_FILE }}
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-          FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
-          FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
-          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
-          FIREBASE_SENDER_ID: ${{ secrets.FIREBASE_SENDER_ID }}
-          FIREBASE_DATABASE_URL: ${{ secrets.FIREBASE_DATABASE_URL }}
-          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
         run: |
           set -euo pipefail
-          chmod +x ./gradlew || true
+          chmod +x ./gradlew
 
-          ./gradlew --no-daemon :app:assembleDebug :app:assembleRelease
+          ./gradlew --no-daemon --stacktrace :app:assembleDebug :app:assembleRelease
 
           DEBUG_APK=$(ls -1 app/build/outputs/apk/debug/*.apk | head -n 1)
           RELEASE_APK=$(ls -1 app/build/outputs/apk/release/*.apk | head -n 1)
@@ -112,20 +113,27 @@ jobs:
           {
             echo "### Сборка BotHub FiRe"
             echo ""
-            echo "| Файл | Ссылка |"
+            echo "| Файл | Размер |"
             echo "|------|--------|"
             for apk in app/build/outputs/apk/debug/*.apk app/build/outputs/apk/release/*.apk; do
               [ -e "$apk" ] || continue
-              echo "| $(basename "$apk") | [скачать]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID) |"
+              echo "| $(basename "$apk") | $(du -h "$apk" | cut -f1) |"
             done
+            echo ""
+            echo "APK доступны в артефактах прогона и в Releases."
           } >> "$GITHUB_STEP_SUMMARY"
 
   release:
     name: Релиз и публикация
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     # Релиз публикуется только из основной ветки.
     if: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master') }}
+    env:
+      FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
+      FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
 
     steps:
       - name: Скачать APK
@@ -134,28 +142,36 @@ jobs:
           name: bothub-fire-apk
           path: apk
 
+      - name: Найти release APK
+        id: pick
+        run: |
+          set -euo pipefail
+          APK=$(ls -1 apk/*release*.apk 2>/dev/null | head -n 1 || true)
+          if [ -z "$APK" ]; then APK=$(ls -1 apk/*.apk | head -n 1); fi
+          echo "apk=$APK" >> "$GITHUB_OUTPUT"
+          echo "Публикуем: $APK"
+
       - name: Опубликовать релиз
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           TAG="v${GITHUB_SHA::7}"
-          NOTES=$(cat apk/*.txt 2>/dev/null || echo "Сборка $GITHUB_SHA")
           gh release create "$TAG" \
             --title "BotHub FiRe $TAG" \
             --notes "Сборка из коммита ${GITHUB_SHA}. Debug и release APK приложения." \
-            apk/*.apk || echo "Релиз $TAG уже существует — обновляем"
+            apk/*.apk || echo "Релиз $TAG уже существует — обновляем файлы"
           gh release upload "$TAG" apk/*.apk --clobber || true
 
       # Firebase App Distribution — шаг выполняется, только если настроены секреты.
       - name: Публикация в Firebase App Distribution
-        if: ${{ secrets.FIREBASE_SERVICE_ACCOUNT != '' }}
-        uses: firebase/actions/deploy@main
+        if: ${{ env.FIREBASE_SERVICE_ACCOUNT != '' }}
+        uses: logickoder/firebase-distribution@v1
         with:
-          appdistribution: apk
-        env:
-          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+          appId: ${{ env.FIREBASE_APP_ID }}
+          serviceCredentialsFileContent: ${{ env.FIREBASE_SERVICE_ACCOUNT }}
+          file: ${{ steps.pick.outputs.apk }}
+          releaseNotes: "Сборка $GITHUB_SHA"
 
       - name: Сводка
         run: echo "Релиз ${{ github.ref_name }} опубликован, APK доступны в артефактах и в Releases."
