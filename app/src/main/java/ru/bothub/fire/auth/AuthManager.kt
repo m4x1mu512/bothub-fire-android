@@ -2,19 +2,18 @@ package ru.bothub.fire.auth
 
 import android.app.Activity
 import android.content.Context
-import androidx.core.content.ContextCompat
 import androidx.credentials.CredentialManager
-import androidx.credentials.CredentialManagerCallback
+import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.GetCredentialResponse
-import androidx.credentials.exceptions.GetCredentialException
-import com.google.android.gms.auth.api.identity.GoogleIdCredential
-import com.google.android.gms.identity.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
 import kotlinx.coroutines.suspendCancellableCoroutine
 import ru.bothub.fire.BuildConfig
 import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 /**
  * Вход через Google-аккаунт.
@@ -36,8 +35,9 @@ class AuthManager(private val context: Context) {
 
     val isSignedIn: Boolean get() = currentUser != null
 
-    val isAvailable: Boolean get() = firebase.configured && firebase.auth != null &&
-            BuildConfig.GOOGLE_CLIENT_ID.isNotBlank()
+    val isAvailable: Boolean
+        get() = firebase.configured && firebase.auth != null &&
+                BuildConfig.GOOGLE_CLIENT_ID.isNotBlank()
 
     suspend fun signIn(activity: Activity): Result<FirebaseUser> {
         val auth = firebase.auth ?: return Result.failure(
@@ -51,13 +51,8 @@ class AuthManager(private val context: Context) {
         return runCatching {
             val response = requestGoogleCredential(activity)
             val credential = response.credential
-            val bundle = (credential as? androidx.credentials.CustomCredential)?.data
-                ?: error("Ожидался Google-credential, получен ${credential::class.java.simpleName}")
-
-            val googleCredential = runCatching { GoogleIdCredential.createFromBundle(bundle) }.getOrNull()
-            val idToken = googleCredential?.idToken
-                ?: bundle.getString("idToken")
-                ?: bundle.getString("id_token")
+            val idToken = (credential as? GoogleIdTokenCredential)?.idToken
+                ?: (credential as? CustomCredential)?.data?.getString("idToken")
                 ?: error("В credential нет id-токена")
 
             val firebaseCredential = GoogleAuthProvider.getCredential(idToken, null)
@@ -79,23 +74,7 @@ class AuthManager(private val context: Context) {
         val request = GetCredentialRequest.Builder()
             .addCredentialOption(option)
             .build()
-
-        return suspendCancellableCoroutine { cont ->
-            credentialManager.getCredentialAsync(
-                request,
-                null,
-                ContextCompat.getMainExecutor(activity),
-                object : CredentialManagerCallback<GetCredentialResponse, GetCredentialException> {
-                    override fun onResult(result: GetCredentialResponse) {
-                        cont.resume(result)
-                    }
-
-                    override fun onError(e: GetCredentialException) {
-                        cont.resumeWithException(e)
-                    }
-                }
-            )
-        }
+        return credentialManager.getCredential(activity, request)
     }
 }
 
