@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+    <item android:id="@+id/action_refresh" android:icon="@drawable/ic_refresh" android:title="@string/menu_refresh"
+        app:showAsAction="ifRoom" />
+    <item android:id="@+id/action_theme" android:icon="@drawable/ic_dark_mode" android:title="@string/menu_theme"
+        app:showAsAction="ifRoom" />
+    <item android:id="@+id/action_watchlist" android:icon="@drawable/ic_star" android:title="@string/menu_watchlist"
+        app:showAsAction="never" />
+    <item android:id="@+id/action_alert" android:icon="@drawable/ic_add_alert" android:title="@string/menu_alert"
+        app:showAsAction="never" />
+    <item android:id="@+id/action_export" android:icon="@drawable/ic_export" android:title="@string/menu_export"
+        app:showAsAction="never" />
+    <item android:id="@+id/action_share" android:icon="@drawable/ic_share" android:title="@string/menu_share"
+        app:showAsAction="never" />
+    <item android:id="@+id/action_open_in_browser" android:icon="@drawable/ic_open_in_new"
+        android:title="@string/menu_open_site" app:showAsAction="never" />
+</menu>
