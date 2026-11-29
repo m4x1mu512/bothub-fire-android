@@ -62,7 +62,8 @@ class ChartsFragment : Fragment(R.layout.fragment_charts) {
 
         binding.search.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_SEARCH) {
-                performSearch(binding.search.text?.toString().orEmpty())
+                val query = binding.search.text?.toString().orEmpty()
+                lifecycleScope.launch { performSearch(query) }
                 true
             } else {
                 false
