@@ -39,7 +39,6 @@ android {
         // Базовый адрес сайта; можно переопределить для стенда/зеркала.
         buildConfigField("String", "SITE_URL", "\"${conf("SITE_URL", "SITE_URL").ifBlank { "https://fire.bothub.ru" }}\"")
         buildConfigField("String", "MCP_URL", "\"${conf("MCP_URL", "MCP_URL").ifBlank { "https://fire.bothub.chat/mcp" }}\"")
-
         buildConfigField("String", "FIREBASE_APP_ID", "\"${conf("FIREBASE_APP_ID")}\"")
         buildConfigField("String", "FIREBASE_API_KEY", "\"${conf("FIREBASE_API_KEY")}\"")
         buildConfigField("String", "FIREBASE_PROJECT_ID", "\"${conf("FIREBASE_PROJECT_ID")}\"")
@@ -128,7 +127,6 @@ dependencies {
     implementation(libs.androidx.appcompat)
     implementation(libs.google.material)
     implementation(libs.androidx.constraintlayout)
-    implementation(libs.androidx.swiperefreshlayout)
     implementation(libs.androidx.webkit)
     implementation(libs.androidx.work.runtime)
     implementation(libs.androidx.lifecycle.runtime)
