@@ -143,7 +143,7 @@ class ChartsFragment : Fragment(R.layout.fragment_charts) {
         super.onDestroyView()
     }
 
-    // ---- открытие инструмента --------------------------------------------------------
+    // ---- открытие инструмента ----------------------------------------------------------
 
     /** Открывает инструмент по ключу `РЫНОК:ИНСТРУМЕНТ`. */
     fun showSymbol(symbolKey: String) {
@@ -185,7 +185,7 @@ class ChartsFragment : Fragment(R.layout.fragment_charts) {
         }
     }
 
-    // ---- поиск -----------------------------------------------------------------------
+    // ---- поиск -------------------------------------------------------------------------
 
     private suspend fun performSearch(query: String) {
         val hits = container().market.search(query)
@@ -213,7 +213,7 @@ class ChartsFragment : Fragment(R.layout.fragment_charts) {
         return if (hit.type.isBlank()) hit.symbol else "${hit.type.uppercase()}:${hit.symbol}"
     }
 
-    // ---- быстрый ряд тикеров (watchlist + популярные) --------------------------------
+    // ---- быстрый ряд тикеров (watchlist + популярные) ---------------------------------
 
     private fun populateQuickSymbols() {
         lifecycleScope.launch {
@@ -242,15 +242,16 @@ class ChartsFragment : Fragment(R.layout.fragment_charts) {
         }
     }
 
-    // ---- таймфреймы --------------------------------------------------------------------
+    // ---- таймфреймы ---------------------------------------------------------------------
 
     private fun buildTimeframeChips(symbol: SymbolInfo? = null) {
         val frames = symbol?.timeframes?.filter { it.isNotBlank() }?.takeIf { it.isNotEmpty() }
             ?: DEFAULT_TIMEFRAMES
         val remembered = container().settings.lastTimeframe
+        val defaultTf = symbol?.defaultTimeframe
         val preferred = when {
             remembered in frames -> remembered
-            symbol?.defaultTimeframe in frames -> symbol!!.defaultTimeframe
+            defaultTf != null && defaultTf in frames -> defaultTf!!
             "1d" in frames -> "1d"
             else -> frames.first()
         }
@@ -282,7 +283,7 @@ class ChartsFragment : Fragment(R.layout.fragment_charts) {
 
     private fun timeframeLabel(tf: String): String = TIMEFRAME_LABELS[tf] ?: tf
 
-    // ---- тип графика и индикаторы ------------------------------------------------------
+    // ---- тип графика и индикаторы --------------------------------------------------------
 
     private fun setupChartControls() {
         binding.chipTypeCandles.setOnClickListener { applyChartType(Settings.CHART_CANDLES) }
@@ -332,7 +333,7 @@ class ChartsFragment : Fragment(R.layout.fragment_charts) {
         view.chart.setDark(isDarkTheme())
     }
 
-    // ---- загрузка свечей и живой фид ----------------------------------------------------
+    // ---- загрузка свечей и живой фид -----------------------------------------------------
 
     private fun loadCandles(symbol: SymbolInfo?, timeframe: String? = null) {
         val target = symbol ?: return
@@ -392,7 +393,7 @@ class ChartsFragment : Fragment(R.layout.fragment_charts) {
         }
     }
 
-    // ---- шапка: цена, свежесть данных, OHLC --------------------------------------------
+    // ---- шапка: цена, свежесть данных, OHLC ----------------------------------------------
 
     private fun updatePriceUI(quote: Quote) {
         val view = _binding ?: return
@@ -469,7 +470,7 @@ class ChartsFragment : Fragment(R.layout.fragment_charts) {
         _binding?.chartProgress?.visibility = if (loading) View.VISIBLE else View.GONE
     }
 
-    // ---- действия -----------------------------------------------------------------------
+    // ---- действия ------------------------------------------------------------------------
 
     private fun refreshWatchlistState(symbol: SymbolInfo) {
         lifecycleScope.launch {
