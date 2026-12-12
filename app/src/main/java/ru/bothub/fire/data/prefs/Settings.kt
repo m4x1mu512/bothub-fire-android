@@ -4,7 +4,11 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
 
-/** Небольшое хранилище настроек: тема, язык, фоновый мониторинг, пороги новостей. */
+/**
+ * Небольшое хранилище настроек: тема, язык, фоновый мониторинг, пороги новостей,
+ * а также рабочее место графика (инструмент, таймфрейм, тип и индикаторы) —
+ * как запоминание раскладки в TradingView, экран возвращается туда, где вы были.
+ */
 class Settings(context: Context) {
     private val prefs: SharedPreferences =
         context.applicationContext.getSharedPreferences("fire_settings", Context.MODE_PRIVATE)
@@ -44,12 +48,43 @@ class Settings(context: Context) {
         get() = prefs.getBoolean(KEY_OFFLINE, true)
         set(value) = prefs.edit { putBoolean(KEY_OFFLINE, value) }
 
+    // ---- рабочее место графика ----------------------------------------------------
+
+    /** Последний открытый инструмент (`CRYPTO:BTC`); пусто — ещё ничего не открывали. */
+    var lastSymbolKey: String
+        get() = prefs.getString(KEY_LAST_SYMBOL, "") ?: ""
+        set(value) = prefs.edit { putString(KEY_LAST_SYMBOL, value) }
+
+    /** Последний выбранный таймфрейм (`1d`, `4h`, …). */
+    var lastTimeframe: String
+        get() = prefs.getString(KEY_LAST_TIMEFRAME, "1d") ?: "1d"
+        set(value) = prefs.edit { putString(KEY_LAST_TIMEFRAME, value) }
+
+    /** Тип графика: [CHART_CANDLES], [CHART_LINE] или [CHART_AREA]. */
+    var chartType: String
+        get() = prefs.getString(KEY_CHART_TYPE, CHART_CANDLES) ?: CHART_CANDLES
+        set(value) = prefs.edit { putString(KEY_CHART_TYPE, value) }
+
+    /** Показывать ли MA20/MA50 на графике. */
+    var showMovingAverages: Boolean
+        get() = prefs.getBoolean(KEY_SHOW_MA, true)
+        set(value) = prefs.edit { putBoolean(KEY_SHOW_MA, value) }
+
+    /** Показывать ли подпанель объёма. */
+    var showVolume: Boolean
+        get() = prefs.getBoolean(KEY_SHOW_VOLUME, true)
+        set(value) = prefs.edit { putBoolean(KEY_SHOW_VOLUME, value) }
+
     fun clearAll() = prefs.edit { clear() }
 
     companion object {
         const val THEME_SYSTEM = "system"
         const val THEME_LIGHT = "light"
         const val THEME_DARK = "dark"
+
+        const val CHART_CANDLES = "candles"
+        const val CHART_LINE = "line"
+        const val CHART_AREA = "area"
 
         private const val KEY_THEME = "theme_mode"
         private const val KEY_LANG = "language"
@@ -59,5 +94,11 @@ class Settings(context: Context) {
         private const val KEY_PRICE_JUMP = "price_jump"
         private const val KEY_LAST_SYNC = "last_sync"
         private const val KEY_OFFLINE = "offline_cache"
+        private const val KEY_LAST_SYMBOL = "chart_last_symbol"
+        private const const KEY_LAST_TIMEFRAME_PLACEHOLDER = ""
+        private const val KEY_LAST_TIMEFRAME = "chart_last_timeframe"
+        private const val KEY_CHART_TYPE = "chart_type"
+        private const val KEY_SHOW_MA = "chart_show_ma"
+        private const val KEY_SHOW_VOLUME = "chart_show_volume"
     }
 }
