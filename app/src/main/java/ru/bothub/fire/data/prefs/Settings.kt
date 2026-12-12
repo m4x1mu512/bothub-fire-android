@@ -95,7 +95,6 @@ class Settings(context: Context) {
         private const val KEY_LAST_SYNC = "last_sync"
         private const val KEY_OFFLINE = "offline_cache"
         private const val KEY_LAST_SYMBOL = "chart_last_symbol"
-        private const const KEY_LAST_TIMEFRAME_PLACEHOLDER = ""
         private const val KEY_LAST_TIMEFRAME = "chart_last_timeframe"
         private const val KEY_CHART_TYPE = "chart_type"
         private const val KEY_SHOW_MA = "chart_show_ma"
