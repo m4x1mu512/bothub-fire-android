@@ -155,7 +155,7 @@ class ChartsFragment : Fragment(R.layout.fragment_charts) {
             if (loaded == null) {
                 setLoading(false)
                 binding.emptyState.visibility = View.VISIBLE
-                showMessage(getString(R.string.charts_load_error)) { showSymbol(symbolKey) }
+                showMessage(getString(R.string.charts_load_error), retry = { showSymbol(symbolKey) })
                 return@launch
             }
             info = loaded
@@ -289,11 +289,15 @@ class ChartsFragment : Fragment(R.layout.fragment_charts) {
         binding.chipTypeCandles.setOnClickListener { applyChartType(Settings.CHART_CANDLES) }
         binding.chipTypeLine.setOnClickListener { applyChartType(Settings.CHART_LINE) }
         binding.chipTypeArea.setOnClickListener { applyChartType(Settings.CHART_AREA) }
-        binding.chipMa.setOnCheckedChangeListener { _, isChecked ->
+        // У Material Chip две перегрузки setOnCheckedChangeListener, поэтому тогглы ведём
+        // через обычный клик: к моменту слушателя чипы уже переключили своё isChecked.
+        binding.chipMa.setOnClickListener {
+            val isChecked = binding.chipMa.isChecked
             container().settings.showMovingAverages = isChecked
             binding.chart.setShowMovingAverages(isChecked)
         }
-        binding.chipVolume.setOnCheckedChangeListener { _, isChecked ->
+        binding.chipVolume.setOnClickListener {
+            val isChecked = binding.chipVolume.isChecked
             container().settings.showVolume = isChecked
             binding.chart.setShowVolume(isChecked)
         }
@@ -347,7 +351,7 @@ class ChartsFragment : Fragment(R.layout.fragment_charts) {
             // Пока грузились, пользователь уже открыл другой инструмент — не перекрываем его график.
             if (info?.quoteKey != target.quoteKey) return@launch
             if (series == null || series.candles.isEmpty()) {
-                showMessage(getString(R.string.charts_load_error)) { loadCandles(target, tf) }
+                showMessage(getString(R.string.charts_load_error), retry = { loadCandles(target, tf) })
                 return@launch
             }
             candles = series.candles
