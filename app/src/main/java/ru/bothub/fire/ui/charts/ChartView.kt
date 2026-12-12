@@ -13,6 +13,7 @@ import android.view.View
 import android.view.ViewConfiguration
 import ru.bothub.fire.data.model.Candle
 import kotlin.math.abs
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
