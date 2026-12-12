@@ -40,6 +40,9 @@ import kotlin.coroutines.resume
  *  - офлайн-режим — сохранённая копия последней открытой страницы;
  *  - мост: длинное нажатие на котировку открывает нативный диалог оповещения;
  *  - экспорт данных текущего инструмента в CSV и PDF.
+ *
+ * Обновления по свайпу вниз здесь нет специально: жест у верха страницы
+ * больше не перезагружает ленту, страница обновляется по пункту меню.
  */
 class WebFragment : Fragment(R.layout.fragment_web), FireBridge.Host {
 
@@ -67,7 +70,6 @@ class WebFragment : Fragment(R.layout.fragment_web), FireBridge.Host {
         bridge = FireBridge(this)
 
         setupWebView()
-        binding.swipe.setOnRefreshListener { refresh() }
         updateOfflineBanner()
 
         if (savedInstanceState == null) {
@@ -140,7 +142,6 @@ class WebFragment : Fragment(R.layout.fragment_web), FireBridge.Host {
         override fun onPageFinished(view: WebView, url: String) {
             currentUrl = url
             binding.progress.visibility = View.GONE
-            binding.swipe.isRefreshing = false
             pushThemeToPage(currentThemeMode())
             injectBridge(view)
             if (cacheEnabled()) saveSnapshot(view, url)
@@ -153,7 +154,6 @@ class WebFragment : Fragment(R.layout.fragment_web), FireBridge.Host {
             error: WebResourceError
         ) {
             if (!request.isForMainFrame) return
-            binding.swipe.isRefreshing = false
             showOfflineFallback(view, request.url.toString())
         }
     }
@@ -199,13 +199,12 @@ class WebFragment : Fragment(R.layout.fragment_web), FireBridge.Host {
 
     // ---- действия ---------------------------------------------------------------
 
+    /** Обновление страницы по пункту меню; по свайпу вниз страница больше не обновляется. */
     fun refresh() {
         if (!isOnline()) {
             showOfflineFallback(binding.web, currentUrl)
-            binding.swipe.isRefreshing = false
             return
         }
-        binding.swipe.isRefreshing = true
         binding.web.reload()
     }
 
@@ -352,7 +351,7 @@ class WebFragment : Fragment(R.layout.fragment_web), FireBridge.Host {
         view?.let { Snackbar.make(it, message, Snackbar.LENGTH_LONG).show() }
     }
 
-    // ---- мост --------------------------------------------------------------------
+    // ---- мост ----------------------------------------------------------------
 
     override fun onTickerLongPressed(symbolKey: String, symbolName: String) {
         lifecycleScope.launch {
