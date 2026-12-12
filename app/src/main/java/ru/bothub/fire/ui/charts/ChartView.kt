@@ -69,9 +69,11 @@ class ChartView @JvmOverloads constructor(
         updateCrosshair(downX, downY)
     }
 
+    // У ScaleGestureDetector нет SimpleOnGestureListener (в отличие от GestureDetector):
+    // реализуем интерфейс OnScaleGestureListener напрямую, все три метода.
     private val scaleDetector = ScaleGestureDetector(
         context,
-        object : ScaleGestureDetector.SimpleOnGestureListener() {
+        object : ScaleGestureDetector.OnScaleGestureListener {
             override fun onScaleBegin(detector: ScaleGestureDetector): Boolean {
                 scaling = true
                 handler.removeCallbacks(longPressRunnable)
