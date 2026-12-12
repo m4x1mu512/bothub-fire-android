@@ -15,11 +15,18 @@
     <color name="text_secondary_light">#5C6069</color>
     <color name="text_secondary_dark">#9BA1AC</color>
 
-    <color name="up">#1E9E5A</color>
-    <color name="down">#D33A3A</color>
-    <color name="flat">#7A7F88</color>
+    <!-- Цвета роста/падения как в TradingView -->
+    <color name="up">#089981</color>
+    <color name="down">#F23645</color>
+    <color name="flat">#787B86</color>
+    <color name="tv_up">#089981</color>
+    <color name="tv_down">#F23645</color>
+    <color name="tv_flat">#787B86</color>
+    <color name="tv_bg_dark">#131722</color>
+    <color name="tv_ma_fast">#2962FF</color>
+    <color name="tv_ma_slow">#FF6D00</color>
 
     <color name="grid_line">#33808080</color>
-    <color name="chart_up">#26A65B</color>
-    <color name="chart_down">#D64545</color>
+    <color name="chart_up">#089981</color>
+    <color name="chart_down">#F23645</color>
 </resources>
