@@ -15,6 +15,7 @@ import okhttp3.WebSocketListener
 import org.json.JSONObject
 import ru.bothub.fire.BuildConfig
 import ru.bothub.fire.data.model.Quote
+import java.util.concurrent.atomic.AtomicInteger
 
 /** Обновление котировки, пришедшее по живому фиду. */
 data class QuoteTick(
