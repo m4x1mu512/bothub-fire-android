@@ -17,13 +17,21 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * Отрисовщик японских свечей.
+ * Отрисовщик графика в духе TradingView.
  *
  * Класс намеренно не наследует [android.view.View]: он рисует на произвольный
  * [Canvas], поэтому один и тот же код работает и на экране (см. ChartView),
- * и в PDF-отчёте (см. PdfExporter).
+ * и в PDF-отчёте (см. PdfExporter). В PDF все новые возможности выключены
+ * по умолчанию, поэтому отчёт выглядит как раньше.
  *
- * Фон не заливается — его рисует вызывающий код.
+ * Что умеет экранный вариант:
+ *  - три типа графика: свечи, линия, область ([chartType]);
+ *  - видимое окно свечей ([windowStart] / [windowCount]): цена
+ *    автомасштабируется только по видимому диапазону, как в TradingView;
+ *  - подпанель объёма ([showVolume]) и скользящие средние MA20/MA50
+ *    ([showMovingAverages], см. [Indicators]);
+ *  - фон-холст в фирменных цветах TradingView: тёмная тема `#131722`,
+ *    рост `#089981`, падение `#F23645`.
  */
 class ChartRenderer(
     /** Свечи для отрисовки, в хронологическом порядке. */
@@ -40,38 +48,52 @@ class ChartRenderer(
     /** Точка перекрестия в координатах холста; null — перекрестие не рисуется. */
     var crosshair: PointF? = null
 
-    // ---- палитра (ARGB) ------------------------------------------------------------
+    /** Тип графика: [CHART_CANDLES], [CHART_LINE] или [CHART_AREA]. */
+    var chartType: Int = CHART_CANDLES
 
-    // Светлая тема
-    private val lightGrid = 0x14000000          // чёрный 8%
-    private val lightAxisText = 0x8A1A1F2B.toInt()
-    private val lightUp = 0xFF1FA85B.toInt()
-    private val lightDown = 0xFFD93A3A.toInt()
-    private val lightNeutral = 0xFF8A94A6.toInt()
-    private val lightCloseLine = 0x551A1F2B
-    private val lightCrosshair = 0x992F6FED.toInt()
+    /** Рисовать ли MA20 (синяя) и MA50 (оранжевая). */
+    var showMovingAverages: Boolean = false
 
-    // Тёмная тема
-    private val darkGrid = 0x1FFFFFFF            // белый 12%
-    private val darkAxisText = 0x99ECEFF3.toInt()
-    private val darkUp = 0xFF2ECC71.toInt()
-    private val darkDown = 0xFFFF4D5E.toInt()
-    private val darkNeutral = 0xFF8A94A6.toInt()
-    private val darkCloseLine = 0x66ECEFF3
-    private val darkCrosshair = 0x996FA8FF.toInt()
+    /** Рисовать ли подпанель объёма под графиком цены. */
+    var showVolume: Boolean = false
 
+    /** Индекс первой видимой свечи в [candles]. */
+    var windowStart: Int = 0
+
+    /** Сколько свечей показать. [Int.MAX_VALUE] — все (поведение для PDF). */
+    var windowCount: Int = Int.MAX_VALUE
+
+    // ---- палитра в стиле TradingView (ARGB) ----------------------------------------
+
+    private val lightBg = 0xFFFFFFFF.toInt()
+    private val darkBg = 0xFF131722.toInt()
+    private val lightGrid = 0x14131722
+    private val darkGrid = 0x1FFFFFFF
+    private val lightAxisText = 0x99131722.toInt()
+    private val darkAxisText = 0x99D1D4DC.toInt()
+    private val upColorValue = 0xFF089981.toInt()    // TradingView green
+    private val downColorValue = 0xFFF23645.toInt()  // TradingView red
+    private val neutralColorValue = 0xFF787B86.toInt()
+    private val crosshairColorValue = 0xFF758696.toInt()
+    private val maFastColor = 0xFF2962FF.toInt()
+    private val maSlowColor = 0xFFFF6D00.toInt()
+
+    private val bgColor: Int get() = if (isDark) darkBg else lightBg
     private val gridColor: Int get() = if (isDark) darkGrid else lightGrid
     private val axisTextColor: Int get() = if (isDark) darkAxisText else lightAxisText
-    private val upColor: Int get() = if (isDark) darkUp else lightUp
-    private val downColor: Int get() = if (isDark) darkDown else lightDown
-    private val neutralColor: Int get() = if (isDark) darkNeutral else lightNeutral
-    private val closeLineColor: Int get() = if (isDark) darkCloseLine else lightCloseLine
-    private val crosshairColor: Int get() = if (isDark) darkCrosshair else lightCrosshair
+    private val upColor: Int get() = upColorValue
+    private val downColor: Int get() = downColorValue
+    private val neutralColor: Int get() = neutralColorValue
+    private val crosshairColor: Int get() = crosshairColorValue
+    private val lineChartColor: Int
+        get() = if (isDark) 0xFF6FA8FF.toInt() else 0xFF2962FF.toInt()
 
     // ---- кисти ---------------------------------------------------------------------
 
+    private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val areaPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val wickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -91,30 +113,26 @@ class ChartRenderer(
 
     // ---- геометрия -----------------------------------------------------------------
 
-    /** Ширина колонки с ценой справа, dp. */
     private val axisWidthDp = 58f
-
-    /** Высота строки подписи времени снизу, dp. */
     private val timeAxisHeightDp = 16f
-
-    /** Отступы слева и сверху, dp. */
     private val leftPadDp = 4f
     private val topPadDp = 6f
-
-    /** Размер текста, dp. */
     private val textSizeDp = 10f
-
-    /** Число горизонтальных и вертикальных линий сетки. */
     private val gridLines = 4
 
-    /**
-     * Раскладка графика: прямоугольник области построения и ценовая шкала.
-     */
+    /** Доля высоты области графика, которую занимает подпанель объёма. */
+    private val volumeFraction = 0.16f
+
     private class Layout(
         val left: Float,
         val top: Float,
         val right: Float,
+        /** Верх временной оси (низ области объёма или цены). */
         val bottom: Float,
+        /** Низ ценовой области — над объёмом, если он включён. */
+        val priceBottom: Float,
+        val volumeTop: Float,
+        val volumeBottom: Float,
         val minPrice: Double,
         val maxPrice: Double,
         val count: Int,
@@ -122,100 +140,136 @@ class ChartRenderer(
         val canvasHeight: Int
     ) {
         val width: Float get() = right - left
-        val height: Float get() = bottom - top
+        val height: Float get() = priceBottom - top
         val slot: Float get() = if (count > 0) width / count else width
 
-        /** Экранная координата Y для цены. */
         fun y(price: Double): Float {
             val span = maxPrice - minPrice
             if (span <= 0.0) return top + height / 2f
             val t = ((price - minPrice) / span).toFloat()
-            return bottom - t * height
+            return priceBottom - t * height
         }
 
-        /** Цена по экранной координате Y. */
         fun price(y: Float): Double {
             val span = maxPrice - minPrice
             if (span <= 0.0 || height <= 0f) return minPrice
-            return minPrice + ((bottom - y) / height).toDouble() * span
+            return minPrice + ((priceBottom - y) / height).toDouble() * span
         }
     }
 
-    /** Ценовой диапазон со свечей (с запасом 5% сверху и снизу). */
     private class Range(val lo: Double, val hi: Double) {
         val span: Double get() = hi - lo
     }
 
+    /** Пара (первая видимая свеча, сколько свечей видно) с нормализацией к размеру ряда. */
+    private fun resolvedWindow(total: Int): Pair<Int, Int> {
+        if (total <= 0) return 0 to 0
+        val start = windowStart.coerceIn(0, total - 1)
+        val count = min(windowCount.coerceAtLeast(1), total - start)
+        return start to count.coerceAtLeast(1)
+    }
+
+    /** Видимое окно свечей. При окне «все свечи» возвращает исходный список без копии. */
+    private fun visibleCandles(): List<Candle> {
+        val total = candles.size
+        if (total == 0) return emptyList()
+        val (start, count) = resolvedWindow(total)
+        if (start == 0 && count >= total) return candles
+        return candles.subList(start, start + count)
+    }
+
+    private fun isLastWindow(): Boolean {
+        val total = candles.size
+        if (total == 0) return false
+        val (start, count) = resolvedWindow(total)
+        return start + count >= total
+    }
+
+    private fun volumeHeight(height: Int): Float {
+        if (!showVolume) return 0f
+        val plotHeight = height - timeAxisHeightDp * density - topPadDp * density
+        return max(0f, plotHeight * volumeFraction)
+    }
+
     // ---- публичный API --------------------------------------------------------------
 
-    /**
-     * Рисует график в прямоугольнике [0, 0]..[width, height] холста.
-     * Если свечей нет — ничего не рисует и не падает.
-     */
     fun draw(canvas: Canvas, width: Int, height: Int) {
-        val list = candles
-        if (list.isEmpty() || width <= 0 || height <= 0) return
+        if (width <= 0 || height <= 0) return
+        bgPaint.color = bgColor
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bgPaint)
 
-        val layout = layout(width, height, list)
-        // Слишком маленькая область — рисовать нечего, но падать не должны.
+        val visible = visibleCandles()
+        if (visible.isEmpty()) return
+
+        val layout = layout(width, height, visible)
         if (layout.width <= 0f || layout.height <= 0f) return
 
         drawGrid(canvas, layout)
-        drawCandles(canvas, layout, list)
-        drawCloseLine(canvas, layout, list)
+        when (chartType) {
+            CHART_LINE -> drawCloseLine(canvas, layout, visible)
+            CHART_AREA -> {
+                drawArea(canvas, layout, visible)
+                drawCloseLine(canvas, layout, visible)
+            }
+            else -> drawCandles(canvas, layout, visible)
+        }
+        if (showVolume) drawVolume(canvas, layout, visible)
+        if (showMovingAverages) drawMovingAverages(canvas, layout, visible)
         drawLivePrice(canvas, layout)
-        drawLastPrice(canvas, layout, list)
-        drawTimeAxis(canvas, layout, list)
-        drawCrosshair(canvas, layout, list)
+        drawLastPrice(canvas, layout, visible)
+        drawTimeAxis(canvas, layout, visible)
+        drawCrosshair(canvas, layout, visible)
     }
 
-    /**
-     * Свеча под горизонтальной координатой [x] (или null, если точка вне области).
-     * Используется для обработки тапа по графику.
-     */
+    /** Свеча под горизонтальной координатой [x] в видимом окне (или null вне области). */
     fun candleAtX(x: Float, width: Int): Candle? {
-        val list = candles
-        if (list.isEmpty() || width <= 0) return null
+        val visible = visibleCandles()
+        if (visible.isEmpty() || width <= 0) return null
         val left = leftPadDp * density
         val right = width - axisWidthDp * density
-        val slot = (right - left) / list.size
+        val slot = (right - left) / visible.size
         if (slot <= 0f) return null
         val index = ((x - left) / slot).toInt()
-        if (index < 0 || index >= list.size) return null
-        return list[index]
+        if (index < 0 || index >= visible.size) return null
+        return visible[index]
     }
 
     /** Цена по вертикальной координате [y] (или null, если данных нет). */
     fun priceAtY(y: Float, height: Int): Double? {
-        val list = candles
-        if (list.isEmpty() || height <= 0) return null
-        val range = priceRange(list)
+        val visible = visibleCandles()
+        if (visible.isEmpty() || height <= 0) return null
+        val range = priceRange(visible, isLastWindow())
         val top = topPadDp * density
-        val bottom = height - timeAxisHeightDp * density
-        val plotHeight = bottom - top
+        val priceBottom = height - timeAxisHeightDp * density - volumeHeight(height)
+        val plotHeight = priceBottom - top
         if (plotHeight <= 0f || range.span <= 0.0) return range.lo
-        return range.lo + ((bottom - y) / plotHeight).toDouble() * range.span
+        return range.lo + ((priceBottom - y) / plotHeight).toDouble() * range.span
     }
 
     // ---- построение -----------------------------------------------------------------
 
-    private fun layout(width: Int, height: Int, list: List<Candle>): Layout {
-        val range = priceRange(list)
+    private fun layout(width: Int, height: Int, visible: List<Candle>): Layout {
+        val range = priceRange(visible, isLastWindow())
+        val bottomAll = height - timeAxisHeightDp * density
+        val priceBottom = bottomAll - volumeHeight(height)
         return Layout(
             left = leftPadDp * density,
             top = topPadDp * density,
             right = width - axisWidthDp * density,
-            bottom = height - timeAxisHeightDp * density,
+            bottom = bottomAll,
+            priceBottom = priceBottom,
+            volumeTop = if (showVolume) priceBottom + dp(4f) else priceBottom,
+            volumeBottom = bottomAll,
             minPrice = range.lo,
             maxPrice = range.hi,
-            count = list.size,
+            count = visible.size,
             canvasWidth = width,
             canvasHeight = height
         )
     }
 
-    /** Минимум и максимум цены по свечам и «живой» цене, с запасом 5%. */
-    private fun priceRange(list: List<Candle>): Range {
+    /** Минимум и максимум по видимому окну, с запасом 5%. Живую цену учитываем только у правого края. */
+    private fun priceRange(list: List<Candle>, includeLive: Boolean): Range {
         var lo = Double.MAX_VALUE
         var hi = -Double.MAX_VALUE
         for (candle in list) {
@@ -226,10 +280,12 @@ class ChartRenderer(
             if (candle.close < lo) lo = candle.close
             if (candle.close > hi) hi = candle.close
         }
-        val live = livePrice
-        if (live != null) {
-            if (live < lo) lo = live
-            if (live > hi) hi = live
+        if (includeLive) {
+            val live = livePrice
+            if (live != null) {
+                if (live < lo) lo = live
+                if (live > hi) hi = live
+            }
         }
         if (lo > hi) {
             lo = 0.0
@@ -249,11 +305,9 @@ class ChartRenderer(
         textPaint.textSize = dp(textSizeDp)
         textPaint.textAlign = Paint.Align.LEFT
 
-        // Горизонтальные линии сетки с подписями цены справа.
-        // t = 0 — нижняя линия (минимальная цена), t = 1 — верхняя (максимальная).
         for (i in 0 until gridLines) {
             val t = i.toFloat() / (gridLines - 1)
-            val y = layout.bottom - t * layout.height
+            val y = layout.priceBottom - t * layout.height
             canvas.drawLine(layout.left, y, layout.right, y, gridPaint)
 
             val price = layout.minPrice + t * (layout.maxPrice - layout.minPrice)
@@ -263,11 +317,13 @@ class ChartRenderer(
             canvas.drawText(formatPrice(price), layout.right + dp(4f), baseline, textPaint)
         }
 
-        // Вертикальные линии сетки.
         for (i in 0 until gridLines) {
             val t = i.toFloat() / (gridLines - 1)
             val x = layout.left + t * layout.width
-            canvas.drawLine(x, layout.top, x, layout.bottom, gridPaint)
+            canvas.drawLine(x, layout.top, x, layout.priceBottom, gridPaint)
+            if (showVolume) {
+                canvas.drawLine(x, layout.volumeTop, x, layout.volumeBottom, gridPaint)
+            }
         }
     }
 
@@ -291,7 +347,6 @@ class ChartRenderer(
             val left = cx - bodyWidth / 2f
             val right = cx + bodyWidth / 2f
             if (bottom - top < dp(1f)) {
-                // Плоская свеча («доджи») — рисуем горизонтальной чертой.
                 canvas.drawLine(left, top, right, top, bodyPaint)
             } else {
                 canvas.drawRect(left, top, right, bottom, bodyPaint)
@@ -299,7 +354,7 @@ class ChartRenderer(
         }
     }
 
-    /** Линия по ценам закрытия. */
+    /** Линия по ценам закрытия — основа графиков «Линия» и «Область». */
     private fun drawCloseLine(canvas: Canvas, layout: Layout, list: List<Candle>) {
         if (list.size < 2) return
         path.reset()
@@ -309,7 +364,95 @@ class ChartRenderer(
             val y = layout.y(candle.close)
             if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
         }
-        linePaint.color = closeLineColor
+        linePaint.color = lineChartColor
+        linePaint.strokeWidth = dp(1.6f)
+        linePaint.pathEffect = null
+        canvas.drawPath(path, linePaint)
+    }
+
+    /** Полупрозрачная заливка под линией закрытия для типа «Область». */
+    private fun drawArea(canvas: Canvas, layout: Layout, list: List<Candle>) {
+        if (list.size < 2) return
+        val slot = layout.slot
+        path.reset()
+        var firstX = 0f
+        var lastX = 0f
+        for ((index, candle) in list.withIndex()) {
+            val x = layout.left + slot * (index + 0.5f)
+            val y = layout.y(candle.close)
+            if (index == 0) {
+                path.moveTo(x, y)
+                firstX = x
+            } else {
+                path.lineTo(x, y)
+            }
+            lastX = x
+        }
+        path.lineTo(lastX, layout.priceBottom)
+        path.lineTo(firstX, layout.priceBottom)
+        path.close()
+        areaPaint.color = withAlpha(lineChartColor, 0.22f)
+        canvas.drawPath(path, areaPaint)
+    }
+
+    /** Бары объёма под графиком цены, окрашенные по направлению свечи. */
+    private fun drawVolume(canvas: Canvas, layout: Layout, list: List<Candle>) {
+        val maxVolume = list.maxOfOrNull { it.volume } ?: 0.0
+        if (maxVolume <= 0.0) return
+        val paneHeight = layout.volumeBottom - layout.volumeTop
+        if (paneHeight <= 0f) return
+        val slot = layout.slot
+        val barWidth = max(dp(1f), min(slot * 0.62f, dp(14f)))
+
+        gridPaint.color = gridColor
+        gridPaint.strokeWidth = dp(1f)
+        canvas.drawLine(layout.left, layout.volumeBottom, layout.right, layout.volumeBottom, gridPaint)
+
+        for ((index, candle) in list.withIndex()) {
+            if (candle.volume <= 0.0) continue
+            val cx = layout.left + slot * (index + 0.5f)
+            val fraction = (candle.volume / maxVolume).toFloat().coerceIn(0f, 1f)
+            val top = layout.volumeBottom - max(dp(1f), fraction * paneHeight)
+            bodyPaint.color = withAlpha(candleColor(candle), 0.55f)
+            canvas.drawRect(cx - barWidth / 2f, top, cx + barWidth / 2f, layout.volumeBottom, bodyPaint)
+        }
+    }
+
+    /** Скользящие средние по всему ряду, но точки — только для видимого окна. */
+    private fun drawMovingAverages(canvas: Canvas, layout: Layout, visible: List<Candle>) {
+        if (candles.size < 2) return
+        val closes = candles.map { it.close }
+        drawMovingAverage(canvas, layout, visible, Indicators.movingAverage(closes, MA_FAST), maFastColor)
+        drawMovingAverage(canvas, layout, visible, Indicators.movingAverage(closes, MA_SLOW), maSlowColor)
+    }
+
+    private fun drawMovingAverage(
+        canvas: Canvas,
+        layout: Layout,
+        visible: List<Candle>,
+        values: List<Double?>,
+        color: Int
+    ) {
+        val start = resolvedWindow(candles.size).first
+        path.reset()
+        var started = false
+        for (index in visible.indices) {
+            val value = values.getOrNull(start + index)
+            if (value == null) {
+                started = false
+                continue
+            }
+            val x = layout.left + layout.slot * (index + 0.5f)
+            val y = layout.y(value)
+            if (!started) {
+                path.moveTo(x, y)
+                started = true
+            } else {
+                path.lineTo(x, y)
+            }
+        }
+        if (!started) return
+        linePaint.color = color
         linePaint.strokeWidth = dp(1.2f)
         linePaint.pathEffect = null
         canvas.drawPath(path, linePaint)
@@ -318,8 +461,9 @@ class ChartRenderer(
     /** Пунктирная линия текущей цены в реальном времени. */
     private fun drawLivePrice(canvas: Canvas, layout: Layout) {
         val live = livePrice ?: return
+        if (!isLastWindow()) return
         val y = layout.y(live)
-        if (y < layout.top || y > layout.bottom) return
+        if (y < layout.top || y > layout.priceBottom) return
         linePaint.color = crosshairColor
         linePaint.strokeWidth = dp(1.2f)
         linePaint.pathEffect = DashPathEffect(floatArrayOf(dp(6f), dp(4f)), 0f)
@@ -327,11 +471,17 @@ class ChartRenderer(
         linePaint.pathEffect = null
     }
 
-    /** Линия и бирка с ценой последней свечи. */
+    /** Линия и бирка с ценой последней видимой свечи (или живой ценой у правого края). */
     private fun drawLastPrice(canvas: Canvas, layout: Layout, list: List<Candle>) {
         val last = list.last()
-        val color = candleColor(last)
-        val y = layout.y(last.close)
+        val atEnd = isLastWindow()
+        val displayPrice = if (atEnd) (livePrice ?: last.close) else last.close
+        val color = when {
+            displayPrice > last.open -> upColor
+            displayPrice < last.open -> downColor
+            else -> neutralColor
+        }
+        val y = layout.y(displayPrice)
 
         linePaint.color = withAlpha(color, 0.55f)
         linePaint.strokeWidth = dp(1f)
@@ -343,13 +493,14 @@ class ChartRenderer(
         textPaint.textAlign = Paint.Align.CENTER
 
         val tagHeight = dp(textSizeDp + 6f)
-        tagRect.set(layout.right, y - tagHeight / 2f, layout.right + axisWidthDp * density, y + tagHeight / 2f)
+        val tagY = y.coerceIn(layout.top + tagHeight / 2f, layout.priceBottom - tagHeight / 2f)
+        tagRect.set(layout.right, tagY - tagHeight / 2f, layout.right + axisWidthDp * density, tagY + tagHeight / 2f)
         tagPaint.color = color
         canvas.drawRoundRect(tagRect, dp(3f), dp(3f), tagPaint)
-        canvas.drawText(formatPrice(last.close), tagRect.centerX(), tagRect.centerY() + textPaint.textSize / 3f, textPaint)
+        canvas.drawText(formatPrice(displayPrice), tagRect.centerX(), tagRect.centerY() + textPaint.textSize / 3f, textPaint)
     }
 
-    /** Подписи времени под графиком: первая, средняя и последняя свеча. */
+    /** Подписи времени под графиком: первая, средняя и последняя видимая свеча. */
     private fun drawTimeAxis(canvas: Canvas, layout: Layout, list: List<Candle>) {
         textPaint.textSize = dp(textSizeDp - 1f)
         textPaint.color = axisTextColor
@@ -373,16 +524,15 @@ class ChartRenderer(
     private fun drawCrosshair(canvas: Canvas, layout: Layout, list: List<Candle>) {
         val point = crosshair ?: return
         val x = point.x.coerceIn(layout.left, layout.right)
-        val y = point.y.coerceIn(layout.top, layout.bottom)
+        val y = point.y.coerceIn(layout.top, layout.priceBottom)
 
         linePaint.color = crosshairColor
         linePaint.strokeWidth = dp(1f)
         linePaint.pathEffect = DashPathEffect(floatArrayOf(dp(4f), dp(3f)), 0f)
-        canvas.drawLine(x, layout.top, x, layout.bottom, linePaint)
+        canvas.drawLine(x, layout.top, x, layout.priceBottom, linePaint)
         canvas.drawLine(layout.left, y, layout.right, y, linePaint)
         linePaint.pathEffect = null
 
-        // Подпись цены на правой оси.
         textPaint.textSize = dp(textSizeDp - 1f)
         textPaint.color = Color.WHITE
         textPaint.textAlign = Paint.Align.CENTER
@@ -397,7 +547,6 @@ class ChartRenderer(
             textPaint
         )
 
-        // Подпись времени выбранной свечи под графиком.
         val candle = candleAtX(x, layout.canvasWidth)
         if (candle != null) {
             textPaint.color = crosshairColor
@@ -437,9 +586,17 @@ class ChartRenderer(
 
     private fun dp(value: Float): Float = value * density
 
-    /** Прозрачность цвета: [alpha] — доля от 0 до 1. */
     private fun withAlpha(color: Int, alpha: Float): Int {
         val a = ((alpha.coerceIn(0f, 1f) * 255f).toInt() and 0xFF) shl 24
         return (a or (color and 0x00FFFFFF))
+    }
+
+    companion object {
+        const val CHART_CANDLES = 0
+        const val CHART_LINE = 1
+        const val CHART_AREA = 2
+
+        const val MA_FAST = 20
+        const val MA_SLOW = 50
     }
 }

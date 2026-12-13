@@ -39,7 +39,9 @@ class LiveFeed(
     private val scope: CoroutineScope,
     private val baseUrl: String = BuildConfig.SITE_URL
 ) {
-    private val _ticks = MutableSharedFlow<QuoteTick>(replay = 0, extraBufferCapacity = 128)
+    // Буфер шире прежнего: на активных инструментах подписчик (график на
+    // главном потоке) не должен терять тики из-за кратковременного отставания.
+    private val _ticks = MutableSharedFlow<QuoteTick>(replay = 0, extraBufferCapacity = 512)
     val ticks: SharedFlow<QuoteTick> = _ticks
 
     private val _connected = MutableStateFlow(false)
@@ -139,11 +141,20 @@ class LiveFeed(
 
     private fun handleQuotes(msg: JSONObject) {
         val quotes = msg.optJSONObject("quotes") ?: return
+        // Время самого сообщения — запасной источник, если у отдельной
+        // котировки нет разборчивого `at`: по нему график определяет,
+        // какому бару принадлежит тик.
+        val messageAt = normalizeEpochMillis(msg.optLong("ts", 0L))
         quotes.keys().forEach { key ->
             val o = quotes.optJSONObject(key) ?: return@forEach
             val price = o.optDouble("n", Double.NaN)
             if (price.isNaN()) return@forEach
             val change = parsePercent(o.optString("c:fx")) ?: parsePercent(o.optString("c:usd"))
+            val atRaw = o.opt("at")
+            val quoteAt = when (atRaw) {
+                is Number -> normalizeEpochMillis(atRaw.toLong())
+                else -> parseTime(o.optString("at"))
+            }.takeIf { it > 0L } ?: messageAt
             val quote = Quote(
                 key = key,
                 price = price,
@@ -154,7 +165,7 @@ class LiveFeed(
                     else -> 0
                 },
                 currency = null,
-                updatedAt = parseTime(o.optString("at"))
+                updatedAt = quoteAt
             )
             val tick = QuoteTick(
                 quote = quote,
@@ -186,6 +197,13 @@ class LiveFeed(
                 .replace("₽", "").replace("%", "")
             val digits = cleaned.filter { it.isDigit() || it == '.' || it == '-' }
             return digits.toDoubleOrNull()
+        }
+
+        /** Секунды или миллисекунды эпохи → миллисекунды; неположительные значения остаются нулём. */
+        fun normalizeEpochMillis(value: Long): Long = when {
+            value <= 0L -> 0L
+            value < 100_000_000_000L -> value * 1_000L
+            else -> value
         }
     }
 }

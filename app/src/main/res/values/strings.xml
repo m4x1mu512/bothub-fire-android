@@ -24,13 +24,29 @@
     <string name="charts_title">Графики котировок</string>
     <string name="charts_search_hint">Тикер или название: BTC, Сбербанк, золото</string>
     <string name="charts_empty">Найдите инструмент, чтобы построить график</string>
+    <string name="charts_empty_hint">Выберите инструмент из ряда выше или найдите по тикеру.\nЗажмите график, чтобы увидеть OHLC свечи под пальцем.</string>
     <string name="charts_load_error">Не удалось загрузить котировки</string>
     <string name="charts_export_csv">Экспорт CSV</string>
     <string name="charts_export_pdf">Экспорт PDF</string>
     <string name="charts_add_watchlist">В список наблюдения</string>
+    <string name="charts_add_watchlist_short">★ В список</string>
+    <string name="charts_in_watchlist">★ В списке</string>
     <string name="charts_add_alert">Оповещение</string>
     <string name="charts_live">В реальном времени</string>
+    <string name="charts_live_fresh">● LIVE · обновлено %1$s · fire.bothub.ru</string>
+    <string name="charts_connecting">● Подключение к живому фиду…</string>
+    <string name="charts_disconnected">○ Нет живого соединения — данные могут быть несвежими</string>
     <string name="charts_offline">Нет связи с биржей</string>
+    <string name="charts_status_count">%1$d свечей · %2$s</string>
+    <string name="charts_ohlc_time">%1$s</string>
+    <string name="charts_ohlc">O %1$s   H %2$s   L %3$s   C %4$s   (%5$s)   Vol %6$s</string>
+    <string name="charts_gesture_hint">Зажмите — перекрестие · щипок — масштаб · свайп — история · двойной тап — сброс</string>
+    <string name="chart_type_candles">Свечи</string>
+    <string name="chart_type_line">Линия</string>
+    <string name="chart_type_area">Область</string>
+    <string name="chart_indicator_ma">MA 20·50</string>
+    <string name="chart_indicator_volume">Объём</string>
+    <string name="action_retry">Повторить</string>
 
     <!-- Оповещения -->
     <string name="alerts_title">Ценовые оповещения</string>

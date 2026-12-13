@@ -13,8 +13,9 @@ import ru.bothub.fire.ui.settings.SettingsFragment
 import ru.bothub.fire.web.WebFragment
 
 /**
- * Главный экран: четыре вкладки — живая лента сайта (WebView), графики,
- * оповещения и настройки.
+ * Главный экран: по умолчанию — графики в духе TradingView (живая цена,
+ * таймфреймы, индикаторы), плюс живая лента сайта (WebView), оповещения
+ * и настройки.
  */
 class MainActivity : AppCompatActivity() {
 
@@ -47,7 +48,9 @@ class MainActivity : AppCompatActivity() {
         }
 
         if (savedInstanceState == null) {
-            binding.bottomNav.selectedItemId = R.id.nav_feed
+            // Стартовый экран — графики: это главный рабочий инструмент,
+            // лента сайта остаётся одной вкладкой ниже.
+            binding.bottomNav.selectedItemId = R.id.nav_charts
         }
         handleIntent(intent)
     }
@@ -85,6 +88,15 @@ class MainActivity : AppCompatActivity() {
             }
             commitNow()
         }
+        supportActionBar?.title = getString(
+            when (tag) {
+                TAG_FEED -> R.string.tab_feed
+                TAG_CHARTS -> R.string.tab_charts
+                TAG_ALERTS -> R.string.tab_alerts
+                TAG_SETTINGS -> R.string.tab_settings
+                else -> R.string.app_name
+            }
+        )
     }
 
     override fun onCreateOptionsMenu(menu: android.view.Menu): Boolean {

@@ -26,15 +26,10 @@
         android:progressTint="?attr/colorPrimary"
         android:visibility="gone" />
 
-    <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
-        android:id="@+id/swipe"
+    <!-- Без SwipeRefreshLayout: свайп вниз у верха страницы больше не перезагружает ленту -->
+    <WebView
+        android:id="@+id/web"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_weight="1">
-
-        <WebView
-            android:id="@+id/web"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent" />
-    </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
+        android:layout_weight="1" />
 </LinearLayout>
