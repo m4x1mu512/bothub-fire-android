@@ -109,10 +109,23 @@ class ChartView @JvmOverloads constructor(
         isClickable = true
     }
 
-    /** Задаёт свечи и, опционально, текущую цену в реальном времени. Окно панорамы/зума сохраняется. */
+    /**
+     * Задаёт свечи и, опционально, текущую цену в реальном времени.
+     *
+     * Окно панорамы/зума сохраняется, кроме одного случая: если окно было
+     * прижато к правому краю (пользователь смотрит последние свечи), а
+     * ряд вырос за счёт ролловера/REST-сверки, окно сдвигается следом,
+     * чтобы новая свеча и живая цена не выпали из видимой области.
+     */
     fun setData(candles: List<Candle>, livePrice: Double? = null) {
+        val oldTotal = renderer.candles.size
+        val stickToEnd = oldTotal > 0 && windowStart + windowCount >= oldTotal
         renderer.candles = candles
         renderer.livePrice = livePrice
+        if (stickToEnd && candles.isNotEmpty()) {
+            windowCount = windowCount.coerceIn(min(MIN_VISIBLE, candles.size), candles.size)
+            windowStart = candles.size - windowCount
+        }
         syncWindow()
     }
 
