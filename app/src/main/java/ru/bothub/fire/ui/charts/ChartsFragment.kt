@@ -37,11 +37,12 @@ import java.util.Locale
  * графика (свечи/линия/область), индикаторы MA20·50 и объём, перекрестие
  * с OHLC-легендой.
  *
- * График рисуется собственным [ChartView] (свечи из `/api/chart/candles`),
- * а последняя цена подтягивается из живого WebSocket-фида — то есть график
- * обновляется в реальном времени, без перезагрузки страницы. Источник
- * данных прежний (BotHub FiRe), поэтому сведения остаются своевременными:
- * строка свежести честно показывает время последнего тика и состояние сокета.
+ * Обновление — по модели TradingView: история свечей грузится один раз
+ * (`/api/chart/candles`), дальше каждый тик WebSocket-фида формирует
+ * текущий бар (см. [RealtimeBars]): внутри интервала обновляются
+ * close/high/low, на границе интервала открывается новая свеча. Точность
+ * объёма и экстремумов между снимками котировок доводит периодическая
+ * REST-сверка хвоста ряда — быстрее и точнее, чем ждать ручного обновления.
  */
 class ChartsFragment : Fragment(R.layout.fragment_charts) {
 
@@ -53,12 +54,21 @@ class ChartsFragment : Fragment(R.layout.fragment_charts) {
     private var connectionJob: Job? = null
     private var candleJob: Job? = null
     private var loadJob: Job? = null
+    private var reconcileJob: Job? = null
+    private var rolloverJob: Job? = null
     private var info: SymbolInfo? = null
     private var liveQuote: Quote? = null
     private var candles: List<Candle> = emptyList()
     private var selectedCandle: Candle? = null
     private var lastTickAtMillis: Long = 0L
     private var isInWatchlist: Boolean = false
+
+    /** Инструмент/таймфрейм, к которым относится текущий ряд и живой фид. */
+    private var activeSymbolKey: String? = null
+    private var activeTimeframe: String? = null
+    private var lastReconcileAtMillis: Long = 0L
+    private var lastRolledBarTime: Long = 0L
+    private var wasConnected: Boolean = false
 
     private val clockFormat = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
     private val candleTimeFormat = SimpleDateFormat("dd.MM HH:mm", Locale.getDefault())
@@ -138,6 +148,8 @@ class ChartsFragment : Fragment(R.layout.fragment_charts) {
         connectionJob?.cancel()
         candleJob?.cancel()
         loadJob?.cancel()
+        reconcileJob?.cancel()
+        rolloverJob?.cancel()
         _binding = null
         runCatching { container().liveFeed.unsubscribe(OWNER_CHARTS) }
         super.onDestroyView()
@@ -355,6 +367,9 @@ class ChartsFragment : Fragment(R.layout.fragment_charts) {
                 return@launch
             }
             candles = series.candles
+            activeSymbolKey = target.quoteKey
+            activeTimeframe = tf
+            lastReconcileAtMillis = System.currentTimeMillis()
             val view = _binding ?: return@launch
             applyChartSettingsFromPrefs()
             view.chart.setData(candles, liveQuote?.takeIf { it.key == target.quoteKey }?.price)
@@ -372,6 +387,8 @@ class ChartsFragment : Fragment(R.layout.fragment_charts) {
 
     private fun subscribeLive(symbolKey: String) {
         val container = container()
+        val timeframe = activeTimeframe ?: selectedTimeframe()
+        wasConnected = false
         container.liveFeed.subscribe(OWNER_CHARTS, listOf(symbolKey))
         updateFreshnessUI(container.liveFeed.connected.value, lastTickAtMillis)
 
@@ -380,8 +397,27 @@ class ChartsFragment : Fragment(R.layout.fragment_charts) {
             container.liveFeed.ticks.collect { tick ->
                 if (tick.quote.key != symbolKey || !isAdded) return@collect
                 liveQuote = tick.quote
-                lastTickAtMillis = tick.quote.updatedAt.takeIf { it > 0L } ?: System.currentTimeMillis()
+                val tickTime = tick.quote.updatedAt.takeIf { it > 0L } ?: System.currentTimeMillis()
+                lastTickAtMillis = tickTime
                 _binding ?: return@collect
+
+                // Тик формирует текущий бар, как в TradingView: внутри
+                // интервала — обновляем последнюю свечу, на границе — ролловер.
+                val result = RealtimeBars.applyTick(candles, timeframe, tickTime, tick.quote.price)
+                if (result.changed) {
+                    candles = result.candles
+                    result.currentBar?.let { bar ->
+                        val followedTime = if (result.rolledOver) result.previousBarTime else bar.time
+                        if (selectedCandle?.time == followedTime) {
+                            showOhlc(bar)
+                        }
+                        if (result.rolledOver && lastRolledBarTime != bar.time) {
+                            lastRolledBarTime = bar.time
+                            scheduleRolloverReconcile(symbolKey, timeframe)
+                        }
+                    }
+                }
+
                 binding.chart.setData(candles, tick.quote.price)
                 updatePriceUI(tick.quote)
                 updateFreshnessUI(true, lastTickAtMillis)
@@ -392,8 +428,80 @@ class ChartsFragment : Fragment(R.layout.fragment_charts) {
         connectionJob = lifecycleScope.launch {
             container.liveFeed.connected.collect { isConnected ->
                 if (!isAdded) return@collect
+                // Соединение вернулось после того, как тики уже шли: за время
+                // обрыва текущий бар мог отстать — сверяемся с сервером.
+                if (isConnected && !wasConnected && lastTickAtMillis > 0L) {
+                    runCatching { refreshLatestCandles(symbolKey, timeframe) }
+                }
+                wasConnected = isConnected
                 updateFreshnessUI(isConnected, lastTickAtMillis)
             }
+        }
+
+        startRealtimeReconciliation(symbolKey, timeframe)
+    }
+
+    // ---- REST-сверка живости ряда ---------------------------------------------------------
+
+    /**
+     * Периодическая сверка хвоста ряда с сервером. Тики дают мгновенную
+     * цену, но фид котировок не отдаёт объём сделок и может пропускать
+     * экстремумы между снимками — серверные свечи эту часть чинят.
+     * Интервал — шестая часть таймфрейма (10..60 с), запрос лёгкий (12 свечей).
+     */
+    private fun startRealtimeReconciliation(symbolKey: String, timeframe: String) {
+        reconcileJob?.cancel()
+        reconcileJob = lifecycleScope.launch {
+            while (isAdded && info?.quoteKey == symbolKey && activeTimeframe == timeframe) {
+                delay(RealtimeBars.reconcileIntervalMs(timeframe))
+                if (!isAdded || info?.quoteKey != symbolKey || activeTimeframe != timeframe) break
+                refreshLatestCandles(symbolKey, timeframe)
+            }
+        }
+    }
+
+    /** После ролловера серверу нужно дать секунду-две, чтобы новый бар появился в REST. */
+    private fun scheduleRolloverReconcile(symbolKey: String, timeframe: String) {
+        rolloverJob?.cancel()
+        rolloverJob = lifecycleScope.launch {
+            delay(ROLLOVER_RECONCILE_DELAY_MS)
+            if (isAdded && info?.quoteKey == symbolKey && activeTimeframe == timeframe) {
+                refreshLatestCandles(symbolKey, timeframe)
+            }
+        }
+    }
+
+    private suspend fun refreshLatestCandles(symbolKey: String, timeframe: String) {
+        val target = info?.takeIf { it.quoteKey == symbolKey } ?: return
+        if (activeTimeframe != timeframe) return
+        val series = runCatching {
+            container().market.candles(target, timeframe, limit = RECONCILE_TAIL_LIMIT)
+        }.getOrNull() ?: return
+        if (!isAdded || info?.quoteKey != symbolKey || activeTimeframe != timeframe) return
+        if (series.candles.isEmpty()) return
+        // Больше хвоста вернул только офлайн-фолбэк репозитория (весь кэш):
+        // подменять им живой ряд нельзя — он откатит уже сформированные тиками бары.
+        if (series.candles.size > RECONCILE_TAIL_LIMIT) return
+
+        var merged = RealtimeBars.mergeAuthoritative(candles, series.candles, maxCandles = MAX_CANDLES)
+        // Тик мог прийти, пока шёл запрос: новейшую цену применяем поверх
+        // уже авторитетного ряда, чтобы сверка не откатывала график назад.
+        val latestLive = liveQuote?.takeIf { it.key == symbolKey }
+        if (latestLive != null) {
+            val tickTime = latestLive.updatedAt.takeIf { it > 0L } ?: lastTickAtMillis
+            if (tickTime > 0L) {
+                merged = RealtimeBars.applyTick(merged, timeframe, tickTime, latestLive.price).candles
+            }
+        }
+        candles = merged
+        lastReconcileAtMillis = System.currentTimeMillis()
+        _binding ?: return
+        binding.chart.setData(candles, latestLive?.price)
+        binding.status.text = getString(R.string.charts_status_count, candles.size, timeframe)
+        // Легенда следует за последним баром, только если выбрана именно она.
+        val selectedTime = selectedCandle?.time
+        if (selectedTime != null && selectedTime == merged.lastOrNull()?.time) {
+            merged.lastOrNull()?.let { showOhlc(it) }
         }
     }
 
@@ -536,6 +644,15 @@ class ChartsFragment : Fragment(R.layout.fragment_charts) {
         private const val OWNER_CHARTS = "charts"
         private const val DEFAULT_SYMBOL = "CRYPTO:BTC"
 
+        /** Сколько свечей держим в живом ряду (как в начальной REST-загрузке). */
+        private const val MAX_CANDLES = 400
+
+        /** Хвост ряда для REST-сверки: последние сформированные бары. */
+        private const val RECONCILE_TAIL_LIMIT = 12
+
+        /** Пауза перед сверкой после ролловера — сервер успевает открыть новый бар. */
+        private const val ROLLOVER_RECONCILE_DELAY_MS = 1_500L
+
         private val DEFAULT_TIMEFRAMES =
             listOf("1min", "5min", "15min", "30min", "1h", "4h", "1d", "1w", "1mo")
 
@@ -578,7 +695,12 @@ private class SearchAdapter(
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
         val view = LayoutInflater.from(parent.context)
             .inflate(R.layout.item_search_result, parent, false)
-        return Holder(view)
+        return viewHolder(parent, view)
+    }
+
+    private fun viewHolder(parent: ViewGroup, view: View): Holder {
+        val holder = Holder(view)
+        return holder
     }
 
     override fun getItemCount(): Int = items.size
